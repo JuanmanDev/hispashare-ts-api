@@ -132,6 +132,12 @@ export const viewHtml = `<!DOCTYPE html>
             transform: translateY(0);
         }
 
+        .btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            pointer-events: none;
+        }
+
         .comments-section h3 {
             margin-top: 0;
             border-bottom: 1px solid var(--border);
@@ -279,13 +285,34 @@ export const viewHtml = `<!DOCTYPE html>
             });
         }
 
+        function getSafeUrl(url, allowedProtocols) {
+            if (typeof url !== 'string') return null;
+            const trimmed = url.trim();
+            if (!trimmed || /[\\u0000-\\u001F\\u007F]/.test(trimmed)) return null;
+            if (allowedProtocols.includes('ed2k:') && /^ed2k:\\/\\//i.test(trimmed)) {
+                return trimmed;
+            }
+            try {
+                const parsed = new URL(trimmed);
+                if (allowedProtocols.includes(parsed.protocol)) {
+                    return trimmed;
+                }
+            } catch (e) {
+                return null;
+            }
+            return null;
+        }
+
         function renderData(data) {
             // Handle array of links OR TitleDetails object
             const isArray = Array.isArray(data);
             const details = isArray ? null : data;
+            const headerSection = document.querySelector('.header-section');
+            const commentsSection = document.getElementById('commentsSection');
             
             if (details && details.title) {
                 // Populate TitleDetails
+                headerSection.style.display = '';
                 document.getElementById('title').textContent = details.title;
                 document.getElementById('originalTitle').textContent = details.originalTitle || '-';
                 document.getElementById('director').textContent = details.director || '-';
@@ -295,57 +322,120 @@ export const viewHtml = `<!DOCTYPE html>
                 document.getElementById('userRating').textContent = details.userRating || '-';
                 document.getElementById('synopsis').textContent = details.synopsis || '';
                 
-                if (details.posterUrl) {
-                    document.getElementById('poster').src = details.posterUrl;
+                const posterEl = document.getElementById('poster');
+                const safePosterUrl = getSafeUrl(details.posterUrl, ['https:', 'http:']);
+                if (safePosterUrl) {
+                    posterEl.src = safePosterUrl;
+                    posterEl.style.display = '';
                 } else {
-                    document.getElementById('poster').style.display = 'none';
+                    posterEl.removeAttribute('src');
+                    posterEl.style.display = 'none';
                 }
 
-                currentLinks = details.links || [];
+                currentLinks = Array.isArray(details.links) ? details.links : [];
                 
                 // Render Comments
                 const commentsList = document.getElementById('commentsList');
-                commentsList.innerHTML = '';
-                if (details.comments && details.comments.length > 0) {
+                commentsList.replaceChildren();
+                if (Array.isArray(details.comments) && details.comments.length > 0) {
+                    commentsSection.style.display = '';
                     details.comments.slice(0, 5).forEach(c => {
                         const div = document.createElement('div');
                         div.className = 'comment';
-                        div.innerHTML = \`
-                            <div class="comment-author">\${c.author} <span class="comment-date">\${c.date ? '('+c.date+')' : ''}</span></div>
-                            <div class="comment-text">\${c.text}</div>
-                        \`;
+
+                        const authorDiv = document.createElement('div');
+                        authorDiv.className = 'comment-author';
+                        authorDiv.textContent = c && c.author != null ? String(c.author) : '';
+
+                        const dateSpan = document.createElement('span');
+                        dateSpan.className = 'comment-date';
+                        dateSpan.textContent = c && c.date ? ' (' + c.date + ')' : '';
+                        authorDiv.appendChild(dateSpan);
+
+                        const textDiv = document.createElement('div');
+                        textDiv.className = 'comment-text';
+                        textDiv.textContent = c && c.text != null ? String(c.text) : '';
+
+                        div.appendChild(authorDiv);
+                        div.appendChild(textDiv);
                         commentsList.appendChild(div);
                     });
                 } else {
-                    document.getElementById('commentsSection').style.display = 'none';
+                    commentsSection.style.display = 'none';
                 }
             } else if (isArray) {
                 // Fallback for just links
                 currentLinks = data;
-                document.querySelector('.header-section').style.display = 'none';
-                document.getElementById('commentsSection').style.display = 'none';
+                headerSection.style.display = 'none';
+                commentsSection.style.display = 'none';
             }
 
             // Render Links Table
             const tbody = document.getElementById('linksBody');
-            tbody.innerHTML = '';
+            tbody.replaceChildren();
             
             if (currentLinks.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;">No links found</td></tr>';
+                const tr = document.createElement('tr');
+                const td = document.createElement('td');
+                td.colSpan = 6;
+                td.style.textAlign = 'center';
+                td.textContent = 'No links found';
+                tr.appendChild(td);
+                tbody.appendChild(tr);
             } else {
                 currentLinks.forEach(l => {
                     const tr = document.createElement('tr');
-                    const audio = (l.audio || []).join(', ') || '-';
-                    const subs = (l.subtitles || []).join(', ') || '-';
-                    
-                    tr.innerHTML = \`
-                        <td style="max-width: 250px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="\${l.title}">\${l.title}</td>
-                        <td>\${l.size}</td>
-                        <td>\${l.downloads}</td>
-                        <td>\${audio}</td>
-                        <td>\${subs}</td>
-                        <td><a href="\${l.url}" class="btn" style="padding: 4px 8px; font-size: 12px;">Get</a></td>
-                    \`;
+                    const audio = (Array.isArray(l && l.audio) ? l.audio : []).join(', ') || '-';
+                    const subs = (Array.isArray(l && l.subtitles) ? l.subtitles : []).join(', ') || '-';
+                    const titleText = l && l.title != null ? String(l.title) : '';
+
+                    const titleTd = document.createElement('td');
+                    titleTd.style.maxWidth = '250px';
+                    titleTd.style.overflow = 'hidden';
+                    titleTd.style.textOverflow = 'ellipsis';
+                    titleTd.style.whiteSpace = 'nowrap';
+                    titleTd.title = titleText;
+                    titleTd.textContent = titleText;
+
+                    const sizeTd = document.createElement('td');
+                    sizeTd.textContent = l && l.size != null && l.size !== '' ? String(l.size) : '-';
+
+                    const downloadsTd = document.createElement('td');
+                    downloadsTd.textContent = l && l.downloads != null && l.downloads !== '' ? String(l.downloads) : '-';
+
+                    const audioTd = document.createElement('td');
+                    audioTd.textContent = audio;
+
+                    const subsTd = document.createElement('td');
+                    subsTd.textContent = subs;
+
+                    const actionTd = document.createElement('td');
+                    const safeUrl = getSafeUrl(l && l.url, ['ed2k:', 'https:', 'http:']);
+                    if (safeUrl) {
+                        const link = document.createElement('a');
+                        link.href = safeUrl;
+                        link.className = 'btn';
+                        link.style.padding = '4px 8px';
+                        link.style.fontSize = '12px';
+                        link.textContent = 'Get';
+                        actionTd.appendChild(link);
+                    } else {
+                        const disabledBtn = document.createElement('button');
+                        disabledBtn.type = 'button';
+                        disabledBtn.className = 'btn';
+                        disabledBtn.disabled = true;
+                        disabledBtn.style.padding = '4px 8px';
+                        disabledBtn.style.fontSize = '12px';
+                        disabledBtn.textContent = 'Get';
+                        actionTd.appendChild(disabledBtn);
+                    }
+
+                    tr.appendChild(titleTd);
+                    tr.appendChild(sizeTd);
+                    tr.appendChild(downloadsTd);
+                    tr.appendChild(audioTd);
+                    tr.appendChild(subsTd);
+                    tr.appendChild(actionTd);
                     tbody.appendChild(tr);
                 });
             }
@@ -354,13 +444,18 @@ export const viewHtml = `<!DOCTYPE html>
         // Copy All Handler
         document.getElementById('copyAllBtn').addEventListener('click', () => {
             if (currentLinks.length > 0) {
-                const urls = currentLinks.map(l => l.url).join('\\n');
-                navigator.clipboard.writeText(urls).then(() => {
-                    const btn = document.getElementById('copyAllBtn');
-                    const original = btn.textContent;
-                    btn.textContent = 'Copied!';
-                    setTimeout(() => { btn.textContent = original; }, 2000);
-                });
+                const urls = currentLinks
+                    .map(l => getSafeUrl(l && l.url, ['ed2k:', 'https:', 'http:']))
+                    .filter(Boolean)
+                    .join('\\n');
+                if (urls) {
+                    navigator.clipboard.writeText(urls).then(() => {
+                        const btn = document.getElementById('copyAllBtn');
+                        const original = btn.textContent;
+                        btn.textContent = 'Copied!';
+                        setTimeout(() => { btn.textContent = original; }, 2000);
+                    });
+                }
             }
         });
 
