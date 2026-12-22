@@ -182,10 +182,18 @@ Copy `.env.example` to `.env` and fill in your own values. Node 20+ is required.
 npm ci
 npm run typecheck
 npm run build
+npm run build:aot      # native standalone binary via Bun 1.5.0 AOT (requires Bun >= 1.5.0)
 npm run smoke          # build, then a real MCP handshake over stdio (no credentials needed)
 npm run docker:build   # docker build -t hispashare-mcp .
 npm run docker:smoke   # the same handshake, through the container
 ```
+
+`npm run build:aot` compiles `src/mcp/server.ts` ahead-of-time to a single
+standalone native executable (`dist/hispashare-mcp`, or `dist/hispashare-mcp.exe`
+on Windows) with no runtime `node_modules` dependency. `--compile-autoload-dotenv`
+is intentionally omitted (it defaults to `false` under `--aot`), because the
+server reads `HISPASHARE_USERNAME` and `HISPASHARE_PASSWORD` from the process
+environment (MCP client `env` block, shell, or Docker `--env-file`).
 
 `scripts/smoke-mcp.mjs` spawns the built `dist/mcp/server.js`, writes
 hand-written JSON-RPC to its stdin and asserts that both tool names come back
@@ -385,10 +393,19 @@ Copia `.env.example` a `.env` y pon tus valores. Hace falta Node 20 o superior.
 npm ci
 npm run typecheck
 npm run build
+npm run build:aot      # binario nativo independiente con Bun 1.5.0 AOT (requiere Bun >= 1.5.0)
 npm run smoke          # compila y hace un handshake MCP real por stdio (sin credenciales)
 npm run docker:build   # docker build -t hispashare-mcp .
 npm run docker:smoke   # el mismo handshake, a través del contenedor
 ```
+
+`npm run build:aot` compila `src/mcp/server.ts` de forma anticipada (AOT) a un
+único ejecutable nativo independiente (`dist/hispashare-mcp`, o
+`dist/hispashare-mcp.exe` en Windows) sin dependencia de `node_modules` en
+tiempo de ejecución. Se omite `--compile-autoload-dotenv` a propósito (vale
+`false` por defecto con `--aot`), porque el servidor lee `HISPASHARE_USERNAME` y
+`HISPASHARE_PASSWORD` del entorno del proceso (bloque `env` del cliente MCP,
+shell o `--env-file` de Docker).
 
 `scripts/smoke-mcp.mjs` arranca el `dist/mcp/server.js` compilado, le escribe
 JSON-RPC a mano por stdin y comprueba que `tools/list` devuelve los dos nombres
